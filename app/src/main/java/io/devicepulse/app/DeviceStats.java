@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.StatFs;
 import android.os.PowerManager;
+import android.os.Debug;
 import android.os.SystemClock;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -37,7 +38,11 @@ final class DeviceStats {
         int cores, displayWidth, displayHeight, dpi;
         float refreshHz;
         String brand = Build.MANUFACTURER, hardware = Build.HARDWARE, abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "Unavailable";
-        String network = "Unavailable";
+        String network = "Unavailable", internetState="Unavailable";
+        int downKbps=-1, upKbps=-1;
+        long appPssKiB=-1;
+        String securityPatch=Build.VERSION.SECURITY_PATCH, kernel=System.getProperty("os.version","Unavailable");
+        boolean lowMemory;
         final List<String> sensors = new ArrayList<>();
         long storageTotal = -1, storageAvailable = -1;
         long ramTotal = -1, ramAvailable = -1;
@@ -76,6 +81,7 @@ final class DeviceStats {
             long min = Math.max(1, (remainingMs + 59999) / 60000);
             return min >= 60 ? String.format(Locale.US,"≈ %d h %02d min",min/60,min%60) : "≈ " + min + " min";
         }
+        String powerLabel(){return currentMicroAmps==Integer.MIN_VALUE||voltage<=0?"Unavailable":String.format(Locale.US,"%+.2f W",instantPowerWatts(currentMicroAmps,voltage));}
         String currentLabel() {return currentMicroAmps==Integer.MIN_VALUE?"Unavailable":String.format(Locale.US,"%+.0f mA",currentMicroAmps/1000f);}
         String chargeLabel() {return chargeMicroAh==Integer.MIN_VALUE||chargeMicroAh<0?"Unavailable":String.format(Locale.US,"%.0f mAh",chargeMicroAh/1000f);}
         String uptimeLabel() {
@@ -93,12 +99,12 @@ final class DeviceStats {
             return "DevicePulse report\nModel: " + model + "\nAndroid: " + android + "\nBuild: " + build
                 + "\nBattery: " + percentLabel(batteryPercent) + " • " + state()
                 + "\nBattery temperature: " + temperatureLabel(temperature)
-                + "\nBattery health: " + healthLabel()
+                + "\nBattery health: " + healthLabel() + "\nVoltage: " + (voltage>0?voltage+" mV":"Unavailable") + "\nCurrent: " + currentLabel() + "\nBattery power estimate: " + powerLabel() + "\nPower source: " + plugLabel()
                 + "\nStorage: " + usageText(storageTotal,storageAvailable)
                 + "\nMemory: " + usageText(ramTotal,ramAvailable)
                 + "\nProcessor: " + hardware + " • " + cores + " cores • " + abi
                 + "\nDisplay: " + displayWidth + " × " + displayHeight + " • " + dpi + " dpi"
-                + "\nNetwork: " + network + "\nUptime: " + uptimeLabel()
+                + "\nNetwork: " + network + " • " + internetState + "\nUptime: " + uptimeLabel() + "\nSecurity patch: " + securityPatch + "\nKernel: " + kernel
                 + "\nSensors: " + sensors.size();
         }
     }
@@ -142,10 +148,12 @@ final class DeviceStats {
             am.getMemoryInfo(mem);
             s.ramTotal = mem.totalMem;
             s.ramAvailable = mem.availMem;
+            s.lowMemory=mem.lowMemory;
         }
         PowerManager pm=(PowerManager)context.getSystemService(Context.POWER_SERVICE);
         s.powerSave=pm!=null&&pm.isPowerSaveMode();
         s.uptimeMs=SystemClock.elapsedRealtime();
+        s.appPssKiB=Debug.getPss();
         s.cores=Runtime.getRuntime().availableProcessors();
         WindowManager wm=(WindowManager)context.getSystemService(Context.WINDOW_SERVICE);
         if(wm!=null){
@@ -157,10 +165,12 @@ final class DeviceStats {
         ConnectivityManager cm=(ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);
         if(cm!=null){
             Network n=cm.getActiveNetwork();
-            if(n==null)s.network="Offline";
+            if(n==null){s.network="Offline";s.internetState="No active network";}
             else {
                 NetworkCapabilities nc=cm.getNetworkCapabilities(n);
                 if(nc!=null){
+                    s.internetState=nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)?"Validated by Android":"Not validated";
+                    s.downKbps=nc.getLinkDownstreamBandwidthKbps();s.upKbps=nc.getLinkUpstreamBandwidthKbps();
                     if(nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN))s.network="VPN";
                     else if(nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))s.network="Wi-Fi";
                     else if(nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))s.network="Mobile data";
@@ -182,5 +192,8 @@ final class DeviceStats {
         return String.format(Locale.US, "%.1f GB",gb);
     }
     static String usageText(long total,long available) { return total <= 0 || available < 0 ? "Unavailable" : bytes(Math.max(0,total-available))+" / "+bytes(total); }
+    static double instantPowerWatts(int microAmps,int milliVolts){return microAmps/1_000_000.0*milliVolts/1000.0;}
+    static String preciseTemperatureLabel(float v){return Float.isNaN(v)?"—":String.format(Locale.US,"%.1f °C",v);}
+    static String bandwidthLabel(int kbps){return kbps<=0?"Unavailable":String.format(Locale.US,"%.1f Mbps",kbps/1000.0);}
     static String temperatureLabel(float v) { return Float.isNaN(v) ? "—" : String.format(Locale.US, "%.0f °C", v); }
 }

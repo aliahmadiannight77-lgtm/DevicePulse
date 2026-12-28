@@ -6,5 +6,6 @@ JAVA="${JAVA_HOME:?Set JAVA_HOME}/bin"
 JAR="$SDK/platforms/android-35/android.jar"
 OUT="$ROOT/app/build/test-calculations"
 mkdir -p "$OUT"
-"$JAVA/javac" --release 11 -cp "$JAR" -d "$OUT" "$ROOT/app/src/main/java/io/devicepulse/app/DeviceStats.java" "$ROOT/tests/DeviceStatsTest.java"
+"$JAVA/javac" --release 11 -cp "$JAR" -d "$OUT" "$ROOT/app/src/main/java/io/devicepulse/app/DeviceStats.java" "$ROOT/tests/DeviceStatsTest.java" "$ROOT/app/src/main/java/io/devicepulse/app/HistoryBuffer.java" "$ROOT/tests/HistoryBufferTest.java"
 "$JAVA/java" -cp "$OUT:$JAR" io.devicepulse.app.DeviceStatsTest
+"$JAVA/java" -cp "$OUT:$JAR" io.devicepulse.app.HistoryBufferTest

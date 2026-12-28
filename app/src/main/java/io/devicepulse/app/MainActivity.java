@@ -2,6 +2,12 @@ package io.devicepulse.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Window;
+import java.util.List;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -52,16 +58,21 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private UsageBar storageBar;
     private TextView batteryState, batteryTimeCaption, batteryTime, storageValue, storageUsed,
             temperatureValue, temperatureStatus, ramValue, ramUsed, modelValue, androidValue, buildValue, refreshStatus;
-    private LinearLayout overviewPage, hardwarePage, sensorsPage;
+    private LinearLayout overviewPage, hardwarePage, sensorsPage, historyPage;
     private ScrollView scroll;
-    private final TextView[] tabs=new TextView[3];
+    private final TextView[] tabs=new TextView[4];
     private int selectedTab=0;
     private boolean foreground=false;
     private TextView batteryHealth, batteryVoltage, batteryCurrent, batterySource, batteryCharge;
     private TextView diskFree, diskTotal, ramFree, ramTotal, hardwareName, cpuCores, abiValue, displayRes, displayDpi, displayHz, netValue, uptimeValue, powerValue, vendorValue, sensorCount, accelValue, gyroValue;
     private LinearLayout sensorList;
     private SensorManager sensorManager;
-    private Sensor accel, gyro;
+    private Sensor accel, gyro, light, proximity, magnet;
+    private TextView lightValue, proximityValue, magnetValue, batteryWatt, preciseTemp, systemPatch, kernelValue, memoryPressure, ownMemory, networkValidation, bandwidthDown, bandwidthUp, healthSummary, historySummary;
+    private final HistoryBuffer history=new HistoryBuffer();
+    private HistoryChart chargeChart,tempChart,ramChart,storageChart;
+    private SharedPreferences historyPrefs;
+    private long lastSave=0, lastExtraSensor=0;
     private long lastAccelUpdate=0, lastGyroUpdate=0;
 
     @Override public void onCreate(Bundle state) {
@@ -76,7 +87,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if(sensorManager!=null) {
             accel=sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
             gyro=sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+            light=sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
+            proximity=sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+            magnet=sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
         }
+        historyPrefs=getSharedPreferences("devicepulse_history",MODE_PRIVATE);
+        history.restore(historyPrefs.getString("samples",""),System.currentTimeMillis());
         buildUi();
         refresh(false);
     }
@@ -132,10 +148,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         root.addView(top,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(62)));
 
         LinearLayout tabStrip=row(); tabStrip.setPadding(dp(14),0,dp(14),dp(8));
-        String[] names={"Overview","Hardware","Sensors"};
+        String[] names={"Home","Hardware","Sensors","History"};
         for(int i=0;i<names.length;i++){
             final int index=i;
-            TextView t=text(names[i],13,INK,true);t.setGravity(Gravity.CENTER);t.setFocusable(true);
+            TextView t=text(names[i],12,INK,true);t.setGravity(Gravity.CENTER);t.setFocusable(true);
             t.setOnClickListener(v->selectTab(index));tabs[i]=t;
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,dp(44),1);
             if(i>0)tp.leftMargin=dp(6);
@@ -145,8 +161,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
         scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
         LinearLayout contentShell=col();contentShell.setPadding(dp(14),dp(4),dp(14),dp(22));contentShell.setClipToPadding(false);
-        overviewPage=col();hardwarePage=col();sensorsPage=col();
-        contentShell.addView(overviewPage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(hardwarePage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(sensorsPage,new LinearLayout.LayoutParams(-1,-2));
+        overviewPage=col();hardwarePage=col();sensorsPage=col();historyPage=col();
+        contentShell.addView(overviewPage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(hardwarePage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(sensorsPage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(historyPage,new LinearLayout.LayoutParams(-1,-2));
         scroll.addView(contentShell,new ScrollView.LayoutParams(-1,-2));
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout content=overviewPage;
@@ -177,6 +193,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         sectionTitle(storage,"Storage","storage",null);
         gap(storage,7);
         storage.addView(storageValue,new LinearLayout.LayoutParams(-1,-2));
+        gap(storage,4);storage.addView(text("Usable internal data partition",11,MUTED,false));
         gap(storage,12);
         storageBar=new UsageBar(this);
         storage.addView(storageBar,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(15)));
@@ -221,9 +238,17 @@ public final class MainActivity extends Activity implements SensorEventListener 
         content.addView(refresh,refreshP);
         refreshStatus=text("Live • refreshes every 5 seconds",12,MUTED,false);
         refreshStatus.setGravity(Gravity.CENTER);gap(content,8);content.addView(refreshStatus,new LinearLayout.LayoutParams(-1,-2));
+        gap(content,12);
+        LinearLayout check=detailCard(content,"Quick check","pulse");
+        healthSummary=text("Reading device status…",14,INK,false);check.addView(healthSummary);
+        gap(check,8);check.addView(text("Based on battery temperature, free storage and Android memory pressure; not a battery capacity or health percentage.",11,MUTED,false));
+        check.setOnClickListener(v->selectTab(1));check.setFocusable(true);
+        battery.setOnClickListener(v->selectTab(1));battery.setFocusable(true);
+        storage.setOnClickListener(v->selectTab(1));storage.setFocusable(true);
 
         buildHardware(hardwarePage);
         buildSensors(sensorsPage);
+        buildHistory(historyPage);
         selectTab(0);
         setContentView(root);
     }
@@ -250,13 +275,25 @@ public final class MainActivity extends Activity implements SensorEventListener 
         storageValue.setText(DeviceStats.usageText(stats.storageTotal,stats.storageAvailable));
         int st=DeviceStats.usage(stats.storageTotal,stats.storageAvailable);storageBar.setLevel(st);
         storageUsed.setText(st>=0?st+"% used":"Unavailable");
-        temperatureValue.setText(DeviceStats.temperatureLabel(stats.temperature));
+        temperatureValue.setText(DeviceStats.preciseTemperatureLabel(stats.temperature));
         temperatureStatus.setText(stats.tempStatus());
         if (stats.tempStatus().equals("Hot")) temperatureValue.setTextColor(Color.rgb(178,58,18)); else temperatureValue.setTextColor(BLUE_TEXT);
         ramValue.setText(stats.ramTotal>0 && stats.ramAvailable>=0?DeviceStats.bytes(Math.max(0,stats.ramTotal-stats.ramAvailable)):"—");
         int r=DeviceStats.usage(stats.ramTotal,stats.ramAvailable);ramUsed.setText(r>=0?r+"% of "+DeviceStats.bytes(stats.ramTotal):"Unavailable");
         modelValue.setText(stats.model);androidValue.setText(stats.android);buildValue.setText(stats.build);
         if (user) refreshStatus.setText("Updated just now • live monitoring");
+        if(healthSummary!=null){
+            int usage=DeviceStats.usage(stats.storageTotal,stats.storageAvailable);
+            String disk=usage<0?"Storage unavailable":usage>=90?"Storage nearly full":usage>=80?"Low storage space":"Storage available";
+            String mem=stats.ramTotal<=0?"Memory unavailable":stats.lowMemory?"Memory pressure reported":"No low-memory warning";
+            healthSummary.setText(disk+"\n"+mem+"\nBattery temperature: "+stats.tempStatus());
+        }
+        if(foreground){
+            long now=System.currentTimeMillis();
+            history.add(new HistoryBuffer.Sample(now,stats.batteryPercent,stats.temperature,DeviceStats.usage(stats.ramTotal,stats.ramAvailable),DeviceStats.usage(stats.storageTotal,stats.storageAvailable)));
+            if(now-lastSave>=30000){saveHistory();lastSave=now;}
+        }
+        refreshCharts();
         updateHardware();
         if(sensorCount!=null)sensorCount.setText(stats.sensors.size()+" detected");
         if(sensorList!=null&&sensorList.getChildCount()==0) {
@@ -268,30 +305,42 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void showMenu(View anchor) {
-        PopupMenu m=new PopupMenu(this,anchor);
-        m.getMenu().add("Refresh now"); m.getMenu().add("Battery details"); m.getMenu().add("Copy device report"); m.getMenu().add("About DevicePulse");
-        m.setOnMenuItemClickListener(item->{
-            String name=item.getTitle().toString();
-            if(name.equals("Refresh now")) {refresh(true);} else if(name.equals("Battery details")) {
-                refresh(false);
-                String v=stats.voltage>0?stats.voltage+" mV":"Unavailable";
-                new AlertDialog.Builder(this).setTitle("Battery details")
-                    .setMessage("Charge: "+DeviceStats.percentLabel(stats.batteryPercent)+"\nState: "+stats.state()+"\nTemperature: "+DeviceStats.temperatureLabel(stats.temperature)+"\nHealth: "+stats.healthLabel()+"\nVoltage: "+v+"\nTechnology: "+(stats.technology.isEmpty()?"Unavailable":stats.technology)+"\n\nTemperature is measured at the battery, not the CPU.")
-                    .setPositiveButton("OK",null).show();
-            } else if(name.equals("Copy device report")) {
-                refresh(false);ClipboardManager c=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-                if(c!=null){c.setPrimaryClip(ClipData.newPlainText("DevicePulse",stats.report()));Toast.makeText(this,"Report copied",Toast.LENGTH_SHORT).show();}
-            } else {
-                new AlertDialog.Builder(this).setTitle("DevicePulse • 1.1")
-                    .setMessage("Real-time device statistics. Native Android, no network connection, no tracking, no internet permission. Network status uses Android’s network-state permission only.\n\nStorage reports the usable data partition. All usage figures come from Android; unavailable values are not estimated.")
-                    .setPositiveButton("OK",null).show();
-            }
-            return true;
-        });m.show();
+        Dialog dialog=new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout sheet=col();sheet.setPadding(dp(20),dp(15),dp(20),dp(22));sheet.setBackground(rounded(CARD,26,LINE));
+        TextView heading=text("DevicePulse",20,INK,true);sheet.addView(heading);gap(sheet,10);
+        String[] actions={"Refresh now","Battery details","Copy device report","Share device report","About DevicePulse"};
+        for(String action:actions){
+            TextView option=text(action,16,INK,false);option.setPadding(dp(12),0,dp(12),0);option.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+            option.setBackground(pressed(CARD,13));option.setFocusable(true);option.setOnClickListener(v->{dialog.dismiss();menuAction(action);});
+            sheet.addView(option,new LinearLayout.LayoutParams(-1,dp(52)));
+        }
+        dialog.setContentView(sheet);
+        Window win=dialog.getWindow();
+        if(win!=null){win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));win.setLayout(-1,-2);win.setGravity(Gravity.BOTTOM);win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);win.setDimAmount(.30f);}
+        dialog.show();
+        if(win!=null)win.setLayout(-1,-2);
     }
-
+    private void menuAction(String name){
+        if(name.equals("Refresh now"))refresh(true);
+        else if(name.equals("Battery details"))selectTab(1);
+        else if(name.equals("Copy device report")){
+            refresh(false);ClipboardManager c=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+            if(c!=null){c.setPrimaryClip(ClipData.newPlainText("DevicePulse",stats.report()));Toast.makeText(this,"Report copied",Toast.LENGTH_SHORT).show();}
+        }else if(name.equals("Share device report")){
+            refresh(false);shareText("DevicePulse report",stats.report());
+        }else{
+            new AlertDialog.Builder(this).setTitle("DevicePulse • 1.2")
+             .setMessage("Native Android diagnostics. Measurements are local and no Internet permission is requested.\n\nHistory keeps up to 30 minutes of foreground observations on this device. Unavailable hardware readings are not estimated.")
+             .setPositiveButton("OK",null).show();
+        }
+    }
+    private void shareText(String title,String value){
+        Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_SUBJECT,title);i.putExtra(Intent.EXTRA_TEXT,value);
+        startActivity(Intent.createChooser(i,title));
+    }
     @Override protected void onResume(){super.onResume();foreground=true;handler.removeCallbacks(ticker);handler.post(ticker);updateSensorRegistration();}
-    @Override protected void onPause(){foreground=false;handler.removeCallbacks(ticker);updateSensorRegistration();super.onPause();}
+    @Override protected void onPause(){foreground=false;handler.removeCallbacks(ticker);updateSensorRegistration();saveHistory();super.onPause();}
     @Override public void onBackPressed(){if(selectedTab!=0){selectTab(0);}else super.onBackPressed();}
 
     private void compactTitle(LinearLayout into,String label,String icon) {
@@ -306,6 +355,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         overviewPage.setVisibility(index==0?View.VISIBLE:View.GONE);
         hardwarePage.setVisibility(index==1?View.VISIBLE:View.GONE);
         sensorsPage.setVisibility(index==2?View.VISIBLE:View.GONE);
+        historyPage.setVisibility(index==3?View.VISIBLE:View.GONE);
         for(int i=0;i<tabs.length;i++){
             tabs[i].setBackground(pressed(i==index?BLUE:0xFFF3F7FD,15));
             tabs[i].setTextColor(i==index?Color.WHITE:INK);
@@ -321,11 +371,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void buildHardware(LinearLayout page){
         LinearLayout battery=detailCard(page,"Battery diagnostics","battery");
         batteryHealth=infoRow(battery,"Health",true);batteryVoltage=infoRow(battery,"Voltage",true);
-        batteryCurrent=infoRow(battery,"Current",true);batterySource=infoRow(battery,"Power source",true);batteryCharge=infoRow(battery,"Charge counter",false);
+        batteryCurrent=infoRow(battery,"Current",true);batteryWatt=infoRow(battery,"Battery power est.",true);preciseTemp=infoRow(battery,"Temperature",true);batterySource=infoRow(battery,"Power source",true);batteryCharge=infoRow(battery,"Charge counter",false);
+        gap(battery,5);battery.addView(text("Current is reported by Android; power is calculated from battery voltage and current. Charge counter is remaining charge, not design capacity.",11,MUTED,false));
         gap(page,10);
         LinearLayout capacity=detailCard(page,"Storage & memory","storage");
         diskFree=infoRow(capacity,"Storage free",true);diskTotal=infoRow(capacity,"Storage total",true);
-        ramFree=infoRow(capacity,"RAM free",true);ramTotal=infoRow(capacity,"RAM total",false);
+        ramFree=infoRow(capacity,"RAM free",true);ramTotal=infoRow(capacity,"RAM total",true);
+        memoryPressure=infoRow(capacity,"Memory pressure",true);ownMemory=infoRow(capacity,"App memory (PSS)",false);
         gap(page,10);
         LinearLayout cpu=detailCard(page,"Processor","memory");
         hardwareName=infoRow(cpu,"Hardware",true);cpuCores=infoRow(cpu,"Available cores",true);abiValue=infoRow(cpu,"Architecture",false);
@@ -334,19 +386,27 @@ public final class MainActivity extends Activity implements SensorEventListener 
         displayRes=infoRow(display,"Resolution",true);displayDpi=infoRow(display,"Density",true);displayHz=infoRow(display,"Refresh rate",false);
         gap(page,10);
         LinearLayout system=detailCard(page,"System & network","network");
-        vendorValue=infoRow(system,"Manufacturer",true);netValue=infoRow(system,"Connection",true);uptimeValue=infoRow(system,"Uptime",true);powerValue=infoRow(system,"Power saver",false);
+        vendorValue=infoRow(system,"Manufacturer",true);systemPatch=infoRow(system,"Security patch",true);kernelValue=infoRow(system,"Kernel",true);
+        netValue=infoRow(system,"Connection",true);networkValidation=infoRow(system,"Internet status",true);
+        bandwidthDown=infoRow(system,"Reported downlink",true);bandwidthUp=infoRow(system,"Reported uplink",true);
+        uptimeValue=infoRow(system,"Uptime",true);powerValue=infoRow(system,"Power saver",false);
+        gap(system,5);system.addView(text("Network estimates are reported by Android; no online speed test is performed.",11,MUTED,false));
     }
     private void updateHardware(){
         if(batteryHealth==null)return;
         batteryHealth.setText(stats.healthLabel());batteryVoltage.setText(stats.voltage>0?stats.voltage+" mV":"Unavailable");
-        batteryCurrent.setText(stats.currentLabel());batterySource.setText(stats.plugLabel());batteryCharge.setText(stats.chargeLabel());
+        batteryCurrent.setText(stats.currentLabel());batteryWatt.setText(stats.powerLabel());preciseTemp.setText(DeviceStats.preciseTemperatureLabel(stats.temperature));batterySource.setText(stats.plugLabel());batteryCharge.setText(stats.chargeLabel());
         diskFree.setText(DeviceStats.bytes(stats.storageAvailable));diskTotal.setText(DeviceStats.bytes(stats.storageTotal));
         ramFree.setText(DeviceStats.bytes(stats.ramAvailable));ramTotal.setText(DeviceStats.bytes(stats.ramTotal));
+        memoryPressure.setText(stats.ramTotal<=0?"Unavailable":stats.lowMemory?"Low memory":"Normal");
+        ownMemory.setText(stats.appPssKiB>=0?String.format(Locale.US,"%.1f MiB",stats.appPssKiB/1024.0):"Unavailable");
         hardwareName.setText(stats.hardware);cpuCores.setText(Integer.toString(stats.cores));abiValue.setText(stats.abi);
         displayRes.setText(stats.displayWidth>0?stats.displayWidth+" × "+stats.displayHeight:"Unavailable");
         displayDpi.setText(stats.dpi>0?stats.dpi+" dpi":"Unavailable");
         displayHz.setText(stats.refreshHz>0?String.format(Locale.US,"%.0f Hz",stats.refreshHz):"Unavailable");
-        vendorValue.setText(stats.brand);netValue.setText(stats.network);uptimeValue.setText(stats.uptimeLabel());powerValue.setText(stats.powerSave?"On":"Off");
+        vendorValue.setText(stats.brand);systemPatch.setText(stats.securityPatch.isEmpty()?"Unavailable":stats.securityPatch);kernelValue.setText(stats.kernel);
+        netValue.setText(stats.network);networkValidation.setText(stats.internetState);bandwidthDown.setText(DeviceStats.bandwidthLabel(stats.downKbps));bandwidthUp.setText(DeviceStats.bandwidthLabel(stats.upKbps));
+        uptimeValue.setText(stats.uptimeLabel());powerValue.setText(stats.powerSave?"On":"Off");
     }
 
     private void buildSensors(LinearLayout page){
@@ -356,7 +416,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         live.addView(accelValue);gap(live,16);
         live.addView(text("Gyroscope  •  rad/s",14,INK,true));gap(live,8);
         gyroValue=text(gyro==null?"Not available":"Waiting for sensor…",17,BLUE_TEXT,true);
-        live.addView(gyroValue);gap(live,12);
+        live.addView(gyroValue);gap(live,16);
+        live.addView(text("Ambient light • lux",14,INK,true));gap(live,5);
+        lightValue=text(light==null?"Not available":"Waiting for sensor…",17,BLUE_TEXT,true);live.addView(lightValue);gap(live,16);
+        live.addView(text("Proximity • cm",14,INK,true));gap(live,5);
+        proximityValue=text(proximity==null?"Not available":"Waiting for sensor…",17,BLUE_TEXT,true);live.addView(proximityValue);gap(live,16);
+        live.addView(text("Magnetic field • µT",14,INK,true));gap(live,5);
+        magnetValue=text(magnet==null?"Not available":"Waiting for sensor…",17,BLUE_TEXT,true);live.addView(magnetValue);gap(live,12);
         live.addView(text("Move your phone gently to see live X, Y and Z readings.",12,MUTED,false));
         gap(page,10);
         LinearLayout all=detailCard(page,"Available sensors","memory");
@@ -369,17 +435,95 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if(foreground && selectedTab==2){
             if(accel!=null)sensorManager.registerListener(this,accel,SensorManager.SENSOR_DELAY_UI);
             if(gyro!=null)sensorManager.registerListener(this,gyro,SensorManager.SENSOR_DELAY_UI);
+            if(light!=null)sensorManager.registerListener(this,light,SensorManager.SENSOR_DELAY_UI);
+            if(proximity!=null)sensorManager.registerListener(this,proximity,SensorManager.SENSOR_DELAY_UI);
+            if(magnet!=null)sensorManager.registerListener(this,magnet,SensorManager.SENSOR_DELAY_UI);
         }
     }
     @Override public void onSensorChanged(SensorEvent event){
-        if(!foreground||selectedTab!=2||event.values.length<3)return;
+        if(!foreground||selectedTab!=2||event.values.length<1)return;
         long now=SystemClock.elapsedRealtime();
+        int type=event.sensor.getType();
+        if(type==Sensor.TYPE_LIGHT){lightValue.setText(String.format(Locale.US,"%.1f lux",event.values[0]));return;}
+        if(type==Sensor.TYPE_PROXIMITY){proximityValue.setText(String.format(Locale.US,"%.1f cm",event.values[0]));return;}
+        if(event.values.length<3)return;
+        if(type==Sensor.TYPE_MAGNETIC_FIELD){
+            if(now-lastExtraSensor>=200){double m=Math.sqrt(event.values[0]*event.values[0]+event.values[1]*event.values[1]+event.values[2]*event.values[2]);magnetValue.setText(String.format(Locale.US,"%.1f µT",m));lastExtraSensor=now;}
+            return;
+        }
         String value=String.format(Locale.US,"X  %.2f\nY  %.2f\nZ  %.2f",event.values[0],event.values[1],event.values[2]);
         if(event.sensor.getType()==Sensor.TYPE_ACCELEROMETER&&now-lastAccelUpdate>=200){accelValue.setText(value);lastAccelUpdate=now;}
         if(event.sensor.getType()==Sensor.TYPE_GYROSCOPE&&now-lastGyroUpdate>=200){gyroValue.setText(value);lastGyroUpdate=now;}
     }
     @Override public void onAccuracyChanged(Sensor sensor,int accuracy){}
 
+    private void buildHistory(LinearLayout page){
+        LinearLayout info=detailCard(page,"Foreground history","pulse");
+        historySummary=text("Collecting readings…",14,INK,true);info.addView(historySummary);gap(info,6);
+        info.addView(text("Last 30 minutes, sampled every 5 seconds only while DevicePulse is open. Gaps are not interpolated.",12,MUTED,false));
+        gap(page,10);
+        chargeChart=addChart(page,"Battery charge (%)",0,BLUE,0,100);
+        gap(page,10);tempChart=addChart(page,"Battery temperature (°C)",1,0xFFE77939,0,60);
+        gap(page,10);ramChart=addChart(page,"RAM used (%)",2,0xFF6950D2,0,100);
+        gap(page,10);storageChart=addChart(page,"Storage used (%)",3,0xFF008D85,0,100);
+        gap(page,14);
+        Button share=new Button(this);share.setAllCaps(false);share.setText("Share history CSV");share.setTextColor(BLUE_TEXT);share.setBackground(pressed(0xFFDAE9FF,15));
+        share.setOnClickListener(v->shareText("DevicePulse history",history.csv(System.currentTimeMillis())));page.addView(share,new LinearLayout.LayoutParams(-1,dp(48)));
+        gap(page,8);
+        Button clear=new Button(this);clear.setAllCaps(false);clear.setText("Clear history");clear.setTextColor(MUTED);clear.setBackground(pressed(CARD,15));
+        clear.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Clear local history?").setMessage("Only the stored diagnostic readings will be removed.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{history.clear();saveHistory();refreshCharts();}).show());
+        page.addView(clear,new LinearLayout.LayoutParams(-1,dp(48)));
+    }
+    private HistoryChart addChart(LinearLayout page,String title,int metric,int color,float min,float max){
+        LinearLayout chart=detailCard(page,title,"pulse");HistoryChart graph=new HistoryChart(this,title,metric,color,min,max);
+        chart.addView(graph,new LinearLayout.LayoutParams(-1,dp(145)));return graph;
+    }
+    private void saveHistory(){
+        if(historyPrefs!=null)historyPrefs.edit().putString("samples",history.serialize()).apply();
+    }
+    private void refreshCharts(){
+        if(historySummary==null)return;
+        List<HistoryBuffer.Sample> data=history.view(System.currentTimeMillis());
+        historySummary.setText(data.size()+" actual samples");
+        if(chargeChart!=null){chargeChart.setData(data);tempChart.setData(data);ramChart.setData(data);storageChart.setData(data);}
+    }
+    private final class HistoryChart extends View{
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int metric,color;private final float lower,upper;private final String label;
+        private List<HistoryBuffer.Sample> data=new java.util.ArrayList<>();
+        HistoryChart(Context context,String label,int metric,int color,float lower,float upper){super(context);this.label=label;this.metric=metric;this.color=color;this.lower=lower;this.upper=upper;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);}
+        private float value(HistoryBuffer.Sample sample){
+            float v=metric==0?sample.battery:metric==1?sample.temp:metric==2?sample.ram:sample.storage;
+            return (metric!=1&&v<0)||!Float.isFinite(v)?Float.NaN:v;
+        }
+        void setData(List<HistoryBuffer.Sample> values){data=values;int valid=0;float last=Float.NaN;for(HistoryBuffer.Sample s:data){float v=value(s);if(Float.isFinite(v)){valid++;last=v;}}
+            setContentDescription(label+": "+valid+" measurements"+(valid>0?", latest "+last:""));invalidate();}
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);float left=dp(34),right=getWidth()-dp(6),top=dp(12),bottom=getHeight()-dp(25);
+            if(right<=left||bottom<=top)return;
+            long now=System.currentTimeMillis();
+            long span=data.isEmpty()?60000L:Math.max(60000L,Math.min(HistoryBuffer.WINDOW_MS,now-data.get(0).time+15000L));
+            long oldest=now-span;
+            float lo=lower,hi=upper;
+            if(metric==1)for(HistoryBuffer.Sample sample:data){float v=value(sample);if(Float.isFinite(v)){lo=Math.min(lo,(float)Math.floor(v/10f)*10);hi=Math.max(hi,(float)Math.ceil(v/10f)*10);}}
+            p.setTextSize(dp(10));p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setStrokeWidth(dp(1));p.setStyle(Paint.Style.FILL);
+            for(int i=0;i<=4;i++){float y=top+(bottom-top)*i/4f;p.setColor(LINE);c.drawLine(left,y,right,y,p);p.setColor(MUTED);p.setTextAlign(Paint.Align.RIGHT);c.drawText(String.format(Locale.US,"%.0f",hi-(hi-lo)*i/4f),left-dp(5),y+dp(3),p);}
+            p.setColor(MUTED);p.setTextAlign(Paint.Align.LEFT);c.drawText(Math.max(1,(span+59999L)/60000L)+"m ago",left,bottom+dp(17),p);p.setTextAlign(Paint.Align.RIGHT);c.drawText("Now",right,bottom+dp(17),p);
+            float px=0,py=0;long prev=-1;int valid=0;
+            c.save();c.clipRect(left,top,right,bottom);
+            p.setStrokeWidth(dp(2.5f));p.setColor(color);p.setStrokeCap(Paint.Cap.ROUND);
+            for(HistoryBuffer.Sample s:data){
+               float v=value(s);if(!Float.isFinite(v)||s.time<oldest||s.time>now){prev=-1;continue;}
+               float x=left+(right-left)*(s.time-oldest)/span;
+               float y=bottom-(bottom-top)*(v-lo)/(hi-lo);
+               y=Math.max(top,Math.min(bottom,y));
+               if(prev>=0&&s.time-prev<=15000)c.drawLine(px,py,x,y,p);
+               c.drawCircle(x,y,dp(2),p);prev=s.time;px=x;py=y;valid++;
+            }
+            c.restore();
+            if(valid==0){p.setColor(MUTED);p.setTextAlign(Paint.Align.CENTER);c.drawText("No valid readings yet",(left+right)/2,(top+bottom)/2,p);}
+        }
+    }
     private final class BatteryRing extends View {
         private int level=-1;private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         BatteryRing(Context c){super(c);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);}

@@ -2,6 +2,16 @@
 
 Native Android device-monitoring app, based on the approved concept 18. **No WebView, website, browser or backend.** Android 9 (API 28) and later.
 
+## Version 1.2.0
+
+- Refined blue pulse adaptive icon inspired by the original.
+- Four native tabs: Home, Hardware, Sensors, History; rounded native options sheet.
+- Local 30-minute history: battery percentage, temperature, RAM/storage usage with timestamped charts and CSV sharing/clearing. Observations are taken only while the app is visible. No invented measurements or background monitoring.
+- Real light, proximity and magnetic-field readings when exposed by the device; motion sensors remain available.
+- Precise battery temperature, signed current and calculated battery power, Android security patch/kernel, estimated network bandwidth and validation state, PSS memory and Android low-memory flag.
+- Clear storage data-partition labeling; one-tap quick check based on actual reported readings, not an arbitrary score.
+- Copy/share device report and sensor lifecycle management. No Internet permission.
+
 ## Version 1.1.0
 
 - English interface is consistently left-to-right even when the phone uses Persian or Arabic.
@@ -27,4 +37,4 @@ The supplied standalone build script compiles, packages and signs a development 
 
 Set `ANDROID_SDK_ROOT` and `JAVA_HOME` first. The debug signing key is not included in source or committed; existing app updates require the same signer and a higher version code.
 
-Version 1.0.0 was installed on the user's Samsung Galaxy A10 running Android 9. Version 1.1.0 corrects the observed RTL alignment, uneven cards and long device-field wrapping. Local compilation, 14 calculation checks, Android 9 signature validation and same-signer upgrade compatibility passed. Physical-device visual and functional testing of 1.1.0 is still pending.
+Version 1.0.0 was installed on the user's Samsung Galaxy A10 running Android 9. Version 1.1.0 corrects the observed RTL alignment, uneven cards and long device-field wrapping. Local compilation, 14 calculation checks, Android 9 signature validation and same-signer upgrade compatibility passed. The user confirmed v1.1.0 launched on their Galaxy A10; full physical-device testing of v1.2.0 is pending. Version 1.2.0 passed 30 deterministic calculation/history checks and Android 9 signature validation with the same signer.

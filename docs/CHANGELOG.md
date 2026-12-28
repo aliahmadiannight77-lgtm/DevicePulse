@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+- Refined blue pulse launcher icon, rounded native options sheet and four tabs.
+- Real foreground history and charts with local persistence and CSV sharing, with gaps preserved.
+- More precise battery temperature and calculated battery power, additional system/network details and quick status check.
+- Live ambient light, proximity and magnetic-field sensors.
+- 30 deterministic history/calculation checks in total; Android 9 signing compatibility retained.
+
 ## 1.1.0
 - Fixed RTL mirroring on Persian/Arabic device locales for the English app.
 - Fixed label/value collisions and long Android build-number wrapping.
