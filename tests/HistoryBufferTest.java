@@ -18,7 +18,7 @@ public final class HistoryBufferTest {
         equal(33.0f,restored.view(now+5000).get(1).temp);
         equal(51,restored.view(now+5000).get(1).battery);
         restored.add(new HistoryBuffer.Sample(now+10000,-1,Float.NaN,-1,-1));
-        equal(true,restored.csv(now+10000).contains((now+10000)+",,,,\n"));
+        equal(true,restored.csv(now+10000).contains((now+10000)+",,,,,,\n"));
         restored.prune(now+HistoryBuffer.WINDOW_MS+20000);
         equal(0,restored.view(now+HistoryBuffer.WINDOW_MS+20000).size());
         h.add(new HistoryBuffer.Sample(now-5000,42,30,20,40));

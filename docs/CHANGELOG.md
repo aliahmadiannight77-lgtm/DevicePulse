@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+- More attractive history charts with fixed time-range controls and optional percentage detail scaling, real time ticks, metric-specific scales, selected-point readouts and sample statistics.
+- Added real battery voltage and signed current history; more precise RAM/storage calculations and backwards-compatible local history/CSV.
+- Missing observations remain gaps; no fabricated data or new permissions.
+- Build script refuses silent signing-key replacement.
+
 ## 1.2.0
 - Refined blue pulse launcher icon, rounded native options sheet and four tabs.
 - Real foreground history and charts with local persistence and CSV sharing, with gaps preserved.
