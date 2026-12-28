@@ -1,0 +1,13 @@
+# Changelog
+
+## 1.1.0
+- Fixed RTL mirroring on Persian/Arabic device locales for the English app.
+- Fixed label/value collisions and long Android build-number wrapping.
+- Balanced temperature and RAM tiles, simplified memory display, replaced refresh toast with inline status.
+- New adaptive diagnostic launcher icon, Overview / Hardware / Sensors tabs.
+- Added real battery, CPU, display, network, uptime, power saver and sensor panels.
+- Added live motion sensor readings with lifecycle-aware listener registration.
+- Added calculation regression tests and preserved Android 9 compatibility and installation signer.
+
+## 1.0.0
+First native offline Android preview.

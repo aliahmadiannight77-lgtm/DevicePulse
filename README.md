@@ -2,17 +2,29 @@
 
 Native Android device-monitoring app, based on the approved concept 18. **No WebView, website, browser or backend.** Android 9 (API 28) and later.
 
-## Features
-- Live battery charge and state, OS-provided charging-time estimate when available.
-- Actual data-partition storage and system memory usage.
-- Battery temperature and platform-reported health, details and refresh.
-- Device model, Android release and build number.
-- Auto-refresh every five seconds in foreground; no background tasks, networking, analytics or declared permissions.
+## Version 1.1.0
 
-Data comes from Android's BatteryManager, StatFs, ActivityManager and Build APIs. The temperature is battery sensor temperature, not CPU temperature. Storage is usable data partition capacity, not marketing capacity. Unsupported charging estimates display "Estimate unavailable".
+- English interface is consistently left-to-right even when the phone uses Persian or Arabic.
+- Redesigned adaptive launcher icon with device diagnostics motif.
+- Three native tabs: Overview, Hardware and Sensors.
+- Battery charge, charging state, temperature, health, voltage, current, power source and supported time remaining.
+- Storage and RAM usage, free space and total capacity.
+- Hardware ID, available CPU cores, ABI, screen resolution, display density and refresh rate.
+- Active network transport, manufacturer, uptime and battery-saver status.
+- Available sensor inventory, live accelerometer and gyroscope values (when supported).
+- Manual and five-second foreground refresh; motion sensors are only registered on the Sensors tab while foregrounded.
 
-## Build
-Open this folder in Android Studio (JDK 17+ / Android SDK 35 / Gradle 8.9) and use **Build > Build APK(s)**, or run `gradle :app:assembleDebug`.
-The supplied standalone build script also compiles, packages and signs an APK using the official Android SDK command-line tools and a JDK, without Gradle dependencies.
+All values use Android APIs; unavailable values are explicitly labeled. Temperature is from the battery sensor (not CPU). Storage is the usable data partition. Current is the reported instantaneous battery current; charge counter is remaining charge, not design capacity. No Internet permission, analytics, accounts, remote servers or personal identifiers; the normal ACCESS_NETWORK_STATE permission reads only connection type.
 
-English interface as shown in the approved concept. App deliberately has no internet permission.
+## Build and verification
+Open in Android Studio (JDK 17+ / Android SDK 35 / Gradle 8.9) and use **Build > Build APK(s)**, or run `gradle :app:assembleDebug`.
+The supplied standalone build script compiles, packages and signs a development APK using the official Android SDK command-line tools and a JDK without Gradle dependencies.
+
+```bash
+./scripts/test-calculations.sh
+./scripts/build-apk.sh
+```
+
+Set `ANDROID_SDK_ROOT` and `JAVA_HOME` first. The debug signing key is not included in source or committed; existing app updates require the same signer and a higher version code.
+
+Version 1.0.0 was installed on the user's Samsung Galaxy A10 running Android 9. Version 1.1.0 corrects the observed RTL alignment, uneven cards and long device-field wrapping. Local compilation, 14 calculation checks, Android 9 signature validation and same-signer upgrade compatibility passed. Physical-device visual and functional testing of 1.1.0 is still pending.
