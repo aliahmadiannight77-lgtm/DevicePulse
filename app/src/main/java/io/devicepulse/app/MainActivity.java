@@ -492,7 +492,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         info.addView(scale);
         addChart(page,"Battery charge",0,BLUE,"%");
         addChart(page,"Battery temperature",1,0xFFCE661F,"°C");
-        addChart(page,"RAM used",2,0xFF6950D2,"%");
+        addChart(page,"RAM used",2,0xFF1368ED,"%");
         addChart(page,"Storage used",3,0xFF008D85,"%");
         addChart(page,"Battery voltage",4,0xFF245EA8,"V");
         addChart(page,"Battery current",5,0xFFB63F85,"mA");
@@ -513,13 +513,44 @@ public final class MainActivity extends Activity implements SensorEventListener 
             rangeButtons[i].setSelected(active);
         }
     }
+    /** Lightweight frosted-glass surface: native gradients, no bitmap blur or shaders beyond gradients. */
+    private GradientDrawable spectrumSurface(boolean statsPanel){
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                statsPanel?new int[]{0xFFF9FDFF,0xFFDEEDFF}:new int[]{0xFFF5FBFF,0xFFDCEEFF,0xFFF2F8FF});
+        d.setCornerRadius(dp(statsPanel?17:23));d.setStroke(dp(1),Color.WHITE);return d;
+    }
+    private TextView statColumn(LinearLayout panel,String label){
+        LinearLayout cell=col();cell.setGravity(Gravity.CENTER_HORIZONTAL);
+        panel.addView(cell,new LinearLayout.LayoutParams(0,-2,1));
+        TextView caption=text(label,11,MUTED,false);caption.setGravity(Gravity.CENTER);cell.addView(caption);
+        gap(cell,5);
+        TextView value=text("—",15,BLUE_TEXT,true);value.setGravity(Gravity.CENTER);cell.addView(value);
+        return value;
+    }
     private void addChart(LinearLayout page,String title,int metric,int color,String unit){
-        gap(page,10);
-        LinearLayout chart=detailCard(page,title,"pulse");
-        TextView latest=text("—",25,color,true);chart.addView(latest);gap(chart,6);
-        TextView summary=text("No readings yet",12,MUTED,false);chart.addView(summary);gap(chart,8);
-        HistoryChart graph=new HistoryChart(this,title,metric,color,unit,latest,summary);
-        chart.addView(graph,new LinearLayout.LayoutParams(-1,dp(180)));
+        gap(page,12);
+        LinearLayout chart=card(page);
+        chart.setBackground(spectrumSurface(false));chart.setElevation(dp(2));pad(chart,13,14);
+        LinearLayout header=row();
+        IconView icon=new IconView(this,metric==2?"memory":metric==3?"storage":metric==1?"temperature":"battery",BLUE_TEXT);
+        header.addView(icon,new LinearLayout.LayoutParams(dp(26),dp(26)));
+        LinearLayout heading=col();
+        LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(0,-2,1);titleParams.leftMargin=dp(8);
+        header.addView(heading,titleParams);
+        heading.addView(text(title,15,INK,true));gap(heading,4);
+        TextView subtitle=text("Last 30 minutes",11,MUTED,false);heading.addView(subtitle);
+        TextView latest=text("—",22,BLUE_TEXT,true);latest.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        latest.setMaxLines(1);latest.setAutoSizeTextTypeUniformWithConfiguration(13,22,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        header.addView(latest,new LinearLayout.LayoutParams(dp(110),dp(34)));
+        chart.addView(header);gap(chart,8);
+        HistoryChart graph;
+        TextView summary=text("No readings yet",11,MUTED,false);
+        LinearLayout strip=row();strip.setBackground(spectrumSurface(true));pad(strip,6,9);
+        TextView min=statColumn(strip,"Min"),mean=statColumn(strip,"Average"),max=statColumn(strip,"Max");
+        graph=new HistoryChart(this,title,metric,color,unit,latest,summary,subtitle,min,mean,max);
+        chart.addView(graph,new LinearLayout.LayoutParams(-1,dp(232)));
+        gap(chart,8);chart.addView(strip,new LinearLayout.LayoutParams(-1,-2));gap(chart,8);
+        chart.addView(summary);
         historyCharts.add(graph);
     }
     private void saveHistory(){
@@ -537,12 +568,15 @@ public final class MainActivity extends Activity implements SensorEventListener 
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int metric,color;
         private final String label,unit;
-        private final TextView latest,summary;
+        private final TextView latest,summary,subtitle,minLabel,meanLabel,maxLabel;
+        private final Path linePath=new Path(),areaPath=new Path();
+        private final RectF rect=new RectF();
         private ChartData data;
         private long selectedTime=-1;
         private float downX,downY;
-        HistoryChart(Context context,String label,int metric,int color,String unit,TextView latest,TextView summary){
+        HistoryChart(Context context,String label,int metric,int color,String unit,TextView latest,TextView summary,TextView subtitle,TextView minLabel,TextView meanLabel,TextView maxLabel){
             super(context);this.label=label;this.metric=metric;this.color=color;this.unit=unit;this.latest=latest;this.summary=summary;
+            this.subtitle=subtitle;this.minLabel=minLabel;this.meanLabel=meanLabel;this.maxLabel=maxLabel;
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);setClickable(true);
         }
         private String formatted(float value){
@@ -564,14 +598,17 @@ public final class MainActivity extends Activity implements SensorEventListener 
         private void updateLabels(){
             ChartData.Point point=selectedTime<0?null:data.nearest(selectedTime);
             latest.setText(formatted(point==null?data.latest:point.value));
+            long minutes=historyWindow/60000;
+            subtitle.setText(point!=null?"Selected reading":"Last "+minutes+(minutes==1?" minute":" minutes"));
+            minLabel.setText(formatted(data.min));meanLabel.setText(formatted(data.average));maxLabel.setText(formatted(data.max));
             String stats=data.count==0?"No valid readings in this range":
                 "Min "+formatted(data.min)+"  ·  Max "+formatted(data.max)+"\nMean "+formatted(data.average)+"  ·  "+data.count+" samples";
             if(point!=null)stats=time(point.time,true)+" selected\n"+stats;
             else if(data.count>0){for(int i=data.points.size()-1;i>=0;i--){ChartData.Point last=data.points.get(i);if(Float.isFinite(last.value)){stats="Last sample "+time(last.time,true)+"\n"+stats;break;}}}
-            summary.setText(stats);
+            summary.setText(data.count==0?"No valid readings in this range":data.count+" samples · "+(point!=null?time(point.time,true)+" selected":"Tap a point to inspect"));
             setContentDescription(label+": "+formatted(point==null?data.latest:point.value)+". "+stats);
         }
-        private float left(){return dp(metric==5?48:metric==4?40:32);}
+        private float left(){return dp(metric==5?49:metric==4?42:39);}
         private float right(){return getWidth()-dp(8);}
         private float x(long time){return left()+(right()-left())*(time-data.start)/(float)(data.end-data.start);}
         private float y(float v,float top,float bottom){return bottom-(bottom-top)*(v-data.lower)/(data.upper-data.lower);}
@@ -594,56 +631,86 @@ public final class MainActivity extends Activity implements SensorEventListener 
         @Override public boolean performClick(){super.performClick();return true;}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);if(data==null)return;
-            float left=left(),right=right(),top=dp(12),bottom=getHeight()-dp(27);
+            float left=left(),right=right(),top=dp(42),bottom=getHeight()-dp(29);
             if(right<=left||bottom<=top)return;
-            p.setShader(null);p.setTextSize(dp(10));p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setStyle(Paint.Style.FILL);p.setStrokeWidth(dp(1));
-            p.setColor(0xFFF0F5FD);c.drawRoundRect(new RectF(left,top,right,bottom),dp(9),dp(9),p);
-            int steps=Math.min(12,Math.max(1,Math.round((data.upper-data.lower)/data.step)));
+            p.setShader(null);p.setTextSize(dp(10));p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
+            p.setStyle(Paint.Style.FILL);p.setStrokeWidth(dp(1));
+            // Tinted glass plot area, a simple gradient rather than a GPU-intensive blur.
+            rect.set(left,top,right,bottom);
+            p.setShader(new LinearGradient(left,top,right,bottom,0xFFF5FBFF,0xFFC9E2FF,Shader.TileMode.CLAMP));
+            c.drawRoundRect(rect,dp(12),dp(12),p);p.setShader(null);
+            p.setColor(0xBFFFFFFF);p.setStyle(Paint.Style.STROKE);c.drawRoundRect(rect,dp(12),dp(12),p);p.setStyle(Paint.Style.FILL);
+            int steps=Math.min(8,Math.max(1,Math.round((data.upper-data.lower)/data.step)));
             for(int i=0;i<=steps;i++){
                 float value=data.upper-(data.upper-data.lower)*i/steps,yy=y(value,top,bottom);
-                p.setColor(LINE);c.drawLine(left,yy,right,yy,p);
-                p.setColor(MUTED);p.setTextAlign(Paint.Align.RIGHT);c.drawText(tick(value),left-dp(5),yy+dp(3),p);
+                p.setColor(0xFFB7D0F0);c.drawLine(left,yy,right,yy,p);
+                p.setColor(MUTED);p.setTextAlign(Paint.Align.RIGHT);c.drawText(tick(value)+(unit.equals("%")?"%":""),left-dp(5),yy+dp(3),p);
             }
-            for(int i=0;i<=2;i++){
-                float xx=left+(right-left)*i/2f;p.setColor(LINE);c.drawLine(xx,top,xx,bottom,p);
-                p.setColor(MUTED);p.setTextAlign(i==0?Paint.Align.LEFT:i==2?Paint.Align.RIGHT:Paint.Align.CENTER);
-                c.drawText(time(data.start+(data.end-data.start)*i/2,historyWindow<=60000),xx,bottom+dp(18),p);
+            int timeSteps=(right-left)>dp(235)&&historyWindow>60000?4:2;
+            for(int i=0;i<=timeSteps;i++){
+                float xx=left+(right-left)*i/timeSteps;p.setColor(0x55B1C9E9);c.drawLine(xx,top,xx,bottom,p);
+                p.setColor(MUTED);p.setTextAlign(i==0?Paint.Align.LEFT:i==timeSteps?Paint.Align.RIGHT:Paint.Align.CENTER);
+                c.drawText(time(data.start+(data.end-data.start)*i/timeSteps,historyWindow<=60000),xx,bottom+dp(17),p);
             }
             c.save();c.clipRect(left,top,right,bottom);
-            Path line=null,area=null;ChartData.Point previous=null;
+            linePath.reset();areaPath.reset();ChartData.Point previous=null;
             float lastX=0;int segmentCount=0;
+            ChartData.Point latestPoint=null;
             for(ChartData.Point point:data.points){
                 if(!Float.isFinite(point.value)||!ChartData.connected(previous,point)){
-                    if(segmentCount>0)drawSegment(c,line,area,lastX,bottom,top,segmentCount);
-                    line=null;area=null;segmentCount=0;
+                    if(segmentCount>0)drawSegment(c,linePath,areaPath,lastX,bottom,top,segmentCount);
+                    linePath.reset();areaPath.reset();segmentCount=0;
                 }
                 if(Float.isFinite(point.value)){
                     float xx=x(point.time),yy=y(point.value,top,bottom);
-                    if(line==null){line=new Path();area=new Path();line.moveTo(xx,yy);area.moveTo(xx,bottom);area.lineTo(xx,yy);}
-                    else{line.lineTo(xx,yy);area.lineTo(xx,yy);}
-                    lastX=xx;segmentCount++;
+                    if(segmentCount==0){linePath.moveTo(xx,yy);areaPath.moveTo(xx,bottom);areaPath.lineTo(xx,yy);}
+                    else{linePath.lineTo(xx,yy);areaPath.lineTo(xx,yy);}
+                    lastX=xx;segmentCount++;latestPoint=point;
                 }
                 previous=point;
             }
-            if(segmentCount>0)drawSegment(c,line,area,lastX,bottom,top,segmentCount);
+            if(segmentCount>0)drawSegment(c,linePath,areaPath,lastX,bottom,top,segmentCount);
             p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(color);
-            for(ChartData.Point point:data.points)if(Float.isFinite(point.value))c.drawCircle(x(point.time),y(point.value,top,bottom),dp(data.count<45?2.3f:1.2f),p);
+            // Preserve individual observations; only draw prominent markers when the chart is sparse.
+            for(ChartData.Point point:data.points)if(Float.isFinite(point.value))
+                c.drawCircle(x(point.time),y(point.value,top,bottom),dp(data.count<45?2.1f:0.9f),p);
             ChartData.Point selected=selectedTime<0?null:data.nearest(selectedTime);
-            if(selected!=null){
-                float xx=x(selected.time),yy=y(selected.value,top,bottom);
-                p.setColor(0xFF8DA2BE);p.setStrokeWidth(dp(1));c.drawLine(xx,top,xx,bottom,p);
-                p.setColor(Color.WHITE);c.drawCircle(xx,yy,dp(5),p);p.setColor(color);c.drawCircle(xx,yy,dp(3),p);
+            ChartData.Point focus=selected!=null?selected:latestPoint;
+            if(focus!=null){
+                float xx=x(focus.time),yy=y(focus.value,top,bottom);
+                p.setColor(0xAA4289EF);p.setStrokeWidth(dp(1));c.drawLine(xx,top,xx,bottom,p);
+                p.setColor((color&0xFFFFFF)|0x28000000);c.drawCircle(xx,yy,dp(9),p);
+                p.setColor(Color.WHITE);c.drawCircle(xx,yy,dp(5.5f),p);
+                p.setColor(color);c.drawCircle(xx,yy,dp(3.2f),p);
             }
             c.restore();
-            if(data.count==0){p.setColor(MUTED);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(12));p.setTextAlign(Paint.Align.CENTER);c.drawText("No valid readings yet",(left+right)/2,(top+bottom)/2,p);}
+            // The marker is clamped inside the visible plot, and the tooltip occupies reserved top space.
+            if(focus!=null)drawTooltip(c,focus,left,right);
+            if(data.count==0){
+                p.setColor(MUTED);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(12));p.setTextAlign(Paint.Align.CENTER);
+                c.drawText("No valid readings yet",(left+right)/2,(top+bottom)/2,p);
+            }
+        }
+        private void drawTooltip(Canvas c,ChartData.Point point,float left,float right){
+            p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(dp(12));p.setTextAlign(Paint.Align.CENTER);
+            String value=formatted(point.value),timestamp=time(point.time,true);
+            float w=Math.min(right-left,Math.max(dp(72),p.measureText(value)+dp(18)));
+            float cx=Math.max(left+w/2,Math.min(right-w/2,x(point.time)));
+            rect.set(cx-w/2,dp(2),cx+w/2,dp(36));
+            p.setColor(0xFFF9FDFF);p.setStyle(Paint.Style.FILL);c.drawRoundRect(rect,dp(10),dp(10),p);
+            p.setColor(0xFFADCEF5);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));c.drawRoundRect(rect,dp(10),dp(10),p);
+            p.setStyle(Paint.Style.FILL);p.setColor(INK);c.drawText(value,cx,dp(15),p);
+            p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(10));p.setColor(MUTED);c.drawText(timestamp,cx,dp(28),p);
         }
         private void drawSegment(Canvas c,Path line,Path area,float lastX,float bottom,float top,int count){
             if(count<2)return;
             area.lineTo(lastX,bottom);area.close();
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new LinearGradient(0,top,0,bottom,(color&0xFFFFFF)|0x38000000,(color&0xFFFFFF)|0x04000000,Shader.TileMode.CLAMP));
+            p.setShader(new LinearGradient(0,top,0,bottom,(color&0xFFFFFF)|0x66000000,(color&0xFFFFFF)|0x08000000,Shader.TileMode.CLAMP));
             c.drawPath(area,p);p.setShader(null);
-            p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2.4f));c.drawPath(line,p);p.setStyle(Paint.Style.FILL);
+            p.setColor(0xDDFFFFFF);p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(dp(4.5f));c.drawPath(line,p);
+            p.setColor(color);p.setStrokeWidth(dp(2.7f));c.drawPath(line,p);p.setStyle(Paint.Style.FILL);
         }
     }
     private final class BatteryRing extends View {

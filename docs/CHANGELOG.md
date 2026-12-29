@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 — Glass Spectrum
+- Frosted ice-blue chart surfaces with native gradients, crisp connected samples and distinct six-metric colors.
+- Current reading header, position-clamped tooltip with recorded timestamp, high-contrast axes and separate minimum/average/maximum statistics.
+- Preserved sample timing, gap handling, 1/5/15/30 minute ranges, local-only history and Android 9+.
+- Dedicated release signer; installation over older versions requires exporting desired history and uninstalling the old app first. No private signing credentials committed.
+
 ## 1.3.0
 - More attractive history charts with fixed time-range controls and optional percentage detail scaling, real time ticks, metric-specific scales, selected-point readouts and sample statistics.
 - Added real battery voltage and signed current history; more precise RAM/storage calculations and backwards-compatible local history/CSV.

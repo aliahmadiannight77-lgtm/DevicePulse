@@ -2,7 +2,14 @@
 
 Native Android device-monitoring app, based on the approved concept 18. **No WebView, website, browser or backend.** Android 9 (API 28) and later.
 
-## Version 1.3.0 (source update; APK signing pending)
+## Version 1.4.0 — Glass Spectrum
+
+- Six redesigned native history charts: pearl-blue glass surfaces, crisp angular polylines, gradient areas, recorded-sample marker and clamped value/time tooltip.
+- Separate current-value header and min/average/max summary strip; real 1/5/15/30-minute time ranges, gap-aware rendering, and no fabricated measurements.
+- Java native Android Views/Canvas and Android SDK APIs, XML resources, Gradle build configuration and shell build/test scripts. No Kotlin, Jetpack Compose, WebView, external charting library or cloud service.
+- **Fresh-install migration:** 1.4.0 is signed with a new dedicated release key after the previous development signer became unavailable. Export any history from the installed older app, uninstall the old app, then install 1.4.0; uninstalling removes local app history. Keep the 1.4.0 signing key secure for future updates.
+
+## Version 1.3.0 (source-only update)
 
 - Redesigned native history charts with clear color-coded values, restrained gradient fill, labeled time/value axes and point selection.
 - 1, 5, 15 and 30 minute views, optional detail scaling for percentage charts; observed-sample minimum, maximum, arithmetic mean and count.
@@ -44,6 +51,6 @@ The supplied standalone build script compiles, packages and signs a development 
 ./scripts/build-apk.sh
 ```
 
-Set `ANDROID_SDK_ROOT` and `JAVA_HOME` first. The debug signing key is not included in source or committed; existing app updates require the same signer and a higher version code. The standalone script now refuses to generate a replacement key silently; use `./scripts/build-apk.sh --unsigned` to compile without signing when the original key is unavailable. An unsigned APK is not installable.
+Set `ANDROID_SDK_ROOT` and `JAVA_HOME` first. A private release key is never included in the repository. For 1.4.0 and newer, set `DEVICEPULSE_RELEASE_KEYSTORE` and securely supply `DEVICEPULSE_KEYSTORE_PASSWORD` in the environment. The build script refuses missing or mismatched signing keys; use `./scripts/build-apk.sh --unsigned` to compile only. An unsigned APK is not installable. An update over 1.4.0 requires the same new signer and a higher version code.
 
 Version 1.0.0 was installed on the user's Samsung Galaxy A10 running Android 9. Version 1.1.0 corrects the observed RTL alignment, uneven cards and long device-field wrapping. Local compilation, 14 calculation checks, Android 9 signature validation and same-signer upgrade compatibility passed. The user confirmed v1.1.0 launched on their Galaxy A10; full physical-device testing of v1.2.0 is pending. Version 1.2.0 passed 30 deterministic calculation/history checks and Android 9 signature validation with the same signer.
