@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.2 — Water Glass Navigation
+
+- Four individually floating water-glass tabs without a shared background; readable selected state and narrow-screen text sizing.
+- Preserve the native layout and prevent content from scrolling into the tabs. Correct About version label.
+
 ## 1.4.1 — Teal Circuit
 
 - Replace launcher icon with approved concept #9, including adaptive background and foreground.

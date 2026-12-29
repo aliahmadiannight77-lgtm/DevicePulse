@@ -2,6 +2,11 @@
 
 Native Android device-monitoring app, based on the approved concept 18. **No WebView, website, browser or backend.** Android 9 (API 28) and later.
 
+## Version 1.4.2 — Water Glass Navigation
+
+- Four independent raised translucent native navigation panels, with a reflective rim, aqua selected panel, no shared backing and 48dp touch targets.
+- Dedicated spacing below the tabs keeps the battery card and scroll viewport independent. No live blur, new dependencies or permissions.
+
 ## Version 1.4.1 — Teal Circuit
 
 - New teal adaptive launcher icon with a chip, circuit traces and a white pulse, based on approved concept #9.

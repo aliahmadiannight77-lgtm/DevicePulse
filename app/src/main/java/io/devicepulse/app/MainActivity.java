@@ -31,6 +31,10 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.Drawable;
+import android.text.TextUtils;
+import android.util.TypedValue;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -128,6 +132,27 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private RippleDrawable pressed(int fill,float radius) {
         return new RippleDrawable(ColorStateList.valueOf(0x20076FFA),rounded(fill,radius,0),rounded(Color.WHITE,radius,0));
     }
+    // Translucent, layered water-glass on API 28+, with no realtime blur or GPU-heavy effects.
+    private GradientDrawable waterGlass(int[] colors,float radius,int rim) {
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,colors);
+        d.setCornerRadius(dp(radius));d.setStroke(dp(1),rim);
+        return d;
+    }
+    private LayerDrawable glassLayers(boolean selected) {
+        int[] body=selected?new int[]{0xF8E7FCFF,0xFFA9E6FA,0xFF75C4ED}
+                :new int[]{0xACFFFFFF,0x64EBF6FF,0x85D4E8FA};
+        float radius=19;
+        GradientDrawable base=waterGlass(body,radius,selected?0xE9FFFFFF:0xC4FFFFFF);
+        GradientDrawable rim=waterGlass(new int[]{0x7CFFFFFF,0x02FFFFFF,0x14FFFFFF},
+                radius-1,0x2096BEE8);
+        LayerDrawable layers=new LayerDrawable(new Drawable[]{base,rim});
+        layers.setLayerInset(1,dp(1),dp(1),dp(1),dp(1));
+        return layers;
+    }
+    private RippleDrawable glassTab(boolean selected) {
+        return new RippleDrawable(ColorStateList.valueOf(0x25006BA4),
+                glassLayers(selected),rounded(Color.WHITE,19,0));
+    }
     private void gap(LinearLayout l,int height) { View v=new View(this); l.addView(v,new LinearLayout.LayoutParams(1,dp(height))); }
     private LinearLayout card(LinearLayout parent) {
         LinearLayout c=col(); c.setBackground(rounded(CARD,17,LINE)); c.setElevation(dp(1.5f));
@@ -155,19 +180,30 @@ public final class MainActivity extends Activity implements SensorEventListener 
         top.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(48)));
         root.addView(top,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(62)));
 
-        LinearLayout tabStrip=row(); tabStrip.setPadding(dp(14),0,dp(14),dp(8));
+        // Four individually floating panels, no shared backing.
+        // Keep the content viewport independently below the controls.
+        root.setClipChildren(false);root.setClipToPadding(false);
+        LinearLayout tabStrip=row();
+        tabStrip.setPadding(0,dp(5),0,dp(5));
+        tabStrip.setClipChildren(false);tabStrip.setClipToPadding(false);
         String[] names={"Home","Hardware","Sensors","History"};
         for(int i=0;i<names.length;i++){
             final int index=i;
             TextView t=text(names[i],12,INK,true);t.setGravity(Gravity.CENTER);t.setFocusable(true);
+            t.setSingleLine(true);t.setEllipsize(TextUtils.TruncateAt.END);
+            t.setAutoSizeTextTypeUniformWithConfiguration(10,12,1,TypedValue.COMPLEX_UNIT_SP);
+            t.setPadding(dp(3),0,dp(3),0);
+            t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             t.setOnClickListener(v->selectTab(index));tabs[i]=t;
-            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,dp(44),1);
-            if(i>0)tp.leftMargin=dp(6);
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,dp(48),1);
+            if(i>0)tp.leftMargin=dp(7);
             tabStrip.addView(t,tp);
         }
-        root.addView(tabStrip,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams railP=new LinearLayout.LayoutParams(-1,-2);
+        railP.setMargins(dp(14),dp(3),dp(14),dp(10));
+        root.addView(tabStrip,railP);
 
-        scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
+        scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(true);scroll.setVerticalScrollBarEnabled(false);
         LinearLayout contentShell=col();contentShell.setPadding(dp(14),dp(4),dp(14),dp(22));contentShell.setClipToPadding(false);
         overviewPage=col();hardwarePage=col();sensorsPage=col();historyPage=col();
         contentShell.addView(overviewPage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(hardwarePage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(sensorsPage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(historyPage,new LinearLayout.LayoutParams(-1,-2));
@@ -341,7 +377,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }else if(name.equals("Share device report")){
             refresh(false);shareText("DevicePulse report",stats.report());
         }else{
-            new AlertDialog.Builder(this).setTitle("DevicePulse • 1.2")
+            new AlertDialog.Builder(this).setTitle("DevicePulse • 1.4.2")
              .setMessage("Native Android diagnostics. Measurements are local and no Internet permission is requested.\n\nHistory keeps up to 30 minutes of foreground observations on this device. Unavailable hardware readings are not estimated.")
              .setPositiveButton("OK",null).show();
         }
@@ -368,8 +404,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         sensorsPage.setVisibility(index==2?View.VISIBLE:View.GONE);
         historyPage.setVisibility(index==3?View.VISIBLE:View.GONE);
         for(int i=0;i<tabs.length;i++){
-            tabs[i].setBackground(pressed(i==index?BLUE:0xFFF3F7FD,15));
-            tabs[i].setTextColor(i==index?Color.WHITE:INK);
+            tabs[i].setBackground(glassTab(i==index));
+            tabs[i].setTextColor(i==index?0xFF073A65:INK);
+            tabs[i].setElevation(i==index?dp(4):dp(2.5f));
             tabs[i].setSelected(i==index);
         }
         if(scroll!=null)scroll.post(()->scroll.scrollTo(0,0));
