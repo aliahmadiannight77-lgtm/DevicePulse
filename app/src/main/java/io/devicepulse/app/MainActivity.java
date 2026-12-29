@@ -43,6 +43,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
@@ -171,6 +172,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void buildUi() {
         LinearLayout root=col(); root.setBackgroundColor(BG);
+        root.setClipChildren(true);root.setClipToPadding(true);
         LinearLayout top=row(); top.setPadding(dp(18),0,dp(8),0);
         IconView logo=new IconView(this,"pulse",BLUE_TEXT);
         top.addView(logo,new LinearLayout.LayoutParams(dp(32),dp(32)));
@@ -182,10 +184,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
         // Four individually floating panels, no shared backing.
         // Keep the content viewport independently below the controls.
-        root.setClipChildren(false);root.setClipToPadding(false);
         LinearLayout tabStrip=row();
         tabStrip.setPadding(0,dp(5),0,dp(5));
         tabStrip.setClipChildren(false);tabStrip.setClipToPadding(false);
+        // Keep the glass tabs above the scroll viewport in Android's Z order.
+        // Elevation does not introduce a backing: the strip remains transparent.
+        tabStrip.setElevation(dp(6));
         String[] names={"Home","Hardware","Sensors","History"};
         for(int i=0;i<names.length;i++){
             final int index=i;
@@ -203,12 +207,30 @@ public final class MainActivity extends Activity implements SensorEventListener 
         railP.setMargins(dp(14),dp(3),dp(14),dp(10));
         root.addView(tabStrip,railP);
 
-        scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(true);scroll.setVerticalScrollBarEnabled(false);
+        // Enforce a hard viewport boundary in addition to the parent clipping flags.
+        // Card shadows and scrolled content must never draw into the navigation strip.
+        FrameLayout viewport=new FrameLayout(this) {
+            @Override protected void dispatchDraw(Canvas canvas) {
+                int save=canvas.save();
+                try {
+                    canvas.clipRect(0,0,getWidth(),getHeight());
+                    super.dispatchDraw(canvas);
+                } finally {
+                    canvas.restoreToCount(save);
+                }
+            }
+        };
+        viewport.setClipChildren(true);viewport.setClipToPadding(true);
+        scroll=new ScrollView(this);
+        scroll.setFillViewport(true);scroll.setClipChildren(true);
+        scroll.setClipToPadding(true);scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout contentShell=col();contentShell.setPadding(dp(14),dp(4),dp(14),dp(22));contentShell.setClipToPadding(false);
         overviewPage=col();hardwarePage=col();sensorsPage=col();historyPage=col();
         contentShell.addView(overviewPage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(hardwarePage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(sensorsPage,new LinearLayout.LayoutParams(-1,-2));contentShell.addView(historyPage,new LinearLayout.LayoutParams(-1,-2));
         scroll.addView(contentShell,new ScrollView.LayoutParams(-1,-2));
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        root.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout content=overviewPage;
 
         // Battery hero: native Canvas ring, live percent, platform charging status and estimate.
@@ -377,7 +399,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }else if(name.equals("Share device report")){
             refresh(false);shareText("DevicePulse report",stats.report());
         }else{
-            new AlertDialog.Builder(this).setTitle("DevicePulse • 1.4.2")
+            new AlertDialog.Builder(this).setTitle("DevicePulse • 1.4.3")
              .setMessage("Native Android diagnostics. Measurements are local and no Internet permission is requested.\n\nHistory keeps up to 30 minutes of foreground observations on this device. Unavailable hardware readings are not estimated.")
              .setPositiveButton("OK",null).show();
         }

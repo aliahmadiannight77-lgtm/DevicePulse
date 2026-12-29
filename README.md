@@ -2,6 +2,11 @@
 
 Native Android device-monitoring app, based on the approved concept 18. **No WebView, website, browser or backend.** Android 9 (API 28) and later.
 
+## Version 1.4.3 — Navigation overlap fix
+
+- Clip scroll content to its own viewport and keep the four floating tabs above it, including during scrolling.
+- Preserve the independent Water Glass design, icon, data and charts.
+
 ## Version 1.4.2 — Water Glass Navigation
 
 - Four independent raised translucent native navigation panels, with a reflective rim, aqua selected panel, no shared backing and 48dp touch targets.

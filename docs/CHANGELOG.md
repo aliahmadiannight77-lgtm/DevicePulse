@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.3 — Navigation overlap fix
+
+- Restore parent clipping, add an explicitly clipped scroll viewport and raise the transparent navigation strip above content.
+- Preserve independent glass panels and correct the About version to 1.4.3.
+
 ## 1.4.2 — Water Glass Navigation
 
 - Four individually floating water-glass tabs without a shared background; readable selected state and narrow-screen text sizing.
