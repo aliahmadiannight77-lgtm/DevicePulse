@@ -2,6 +2,12 @@
 
 Native Android device-monitoring app, based on the approved concept 18. **No WebView, website, browser or backend.** Android 9 (API 28) and later.
 
+## Version 1.4.1 — Teal Circuit
+
+- New teal adaptive launcher icon with a chip, circuit traces and a white pulse, based on approved concept #9.
+- Same app ID, native Java interface, chart behavior and release signer as 1.4.0.
+- Install over 1.4.0 without uninstalling; older versions signed with the previous key still require the one-time migration.
+
 ## Version 1.4.0 — Glass Spectrum
 
 - Six redesigned native history charts: pearl-blue glass surfaces, crisp angular polylines, gradient areas, recorded-sample marker and clamped value/time tooltip.

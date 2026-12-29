@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 — Teal Circuit
+
+- Replace launcher icon with approved concept #9, including adaptive background and foreground.
+- Increment version code to 6; preserve the 1.4.0 release signer. No changes to application logic.
+
 ## 1.4.0 — Glass Spectrum
 - Frosted ice-blue chart surfaces with native gradients, crisp connected samples and distinct six-metric colors.
 - Current reading header, position-clamped tooltip with recorded timestamp, high-contrast axes and separate minimum/average/maximum statistics.

@@ -17,7 +17,7 @@ if [[ "$UNSIGNED_ONLY" != "--unsigned" && ! -f "$KEYSTORE" ]]; then
   exit 2
 fi
 "$TOOLS/aapt2" compile --dir "$ROOT/app/src/main/res" -o "$OUT/resources.zip"
-"$TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest "$ROOT/app/src/main/AndroidManifest.xml" --min-sdk-version 28 --target-sdk-version 34 --version-code 5 --version-name 1.4.0 --java "$OUT/generated" -o "$OUT/unsigned.apk" "$OUT/resources.zip"
+"$TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest "$ROOT/app/src/main/AndroidManifest.xml" --min-sdk-version 28 --target-sdk-version 34 --version-code 6 --version-name 1.4.1 --java "$OUT/generated" -o "$OUT/unsigned.apk" "$OUT/resources.zip"
 find "$ROOT/app/src/main/java" "$OUT/generated" -name '*.java' -print0 | xargs -0 "$JAVA/javac" --release 11 -classpath "$ANDROID_JAR" -d "$OUT/classes"
 "$JAVA/jar" cf "$OUT/classes.jar" -C "$OUT/classes" .
 "$TOOLS/d8" --min-api 28 --lib "$ANDROID_JAR" --output "$OUT/dex" "$OUT/classes.jar"
@@ -30,14 +30,14 @@ if [[ "$UNSIGNED_ONLY" == "--unsigned" ]]; then
 fi
 : "${DEVICEPULSE_KEYSTORE_PASSWORD:?Set DEVICEPULSE_KEYSTORE_PASSWORD securely before signing.}"
 export DEVICEPULSE_KEYSTORE_PASSWORD
-"$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass env:DEVICEPULSE_KEYSTORE_PASSWORD --key-pass env:DEVICEPULSE_KEYSTORE_PASSWORD --ks-key-alias devicepulse-release --out "$OUT/DevicePulse-1.4.0.apk" "$OUT/aligned.apk"
-CERT="$("$TOOLS/apksigner" verify --min-sdk-version 28 --max-sdk-version 28 --print-certs "$OUT/DevicePulse-1.4.0.apk")"
+"$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass env:DEVICEPULSE_KEYSTORE_PASSWORD --key-pass env:DEVICEPULSE_KEYSTORE_PASSWORD --ks-key-alias devicepulse-release --out "$OUT/DevicePulse-1.4.1.apk" "$OUT/aligned.apk"
+CERT="$("$TOOLS/apksigner" verify --min-sdk-version 28 --max-sdk-version 28 --print-certs "$OUT/DevicePulse-1.4.1.apk")"
 EXPECTED="49192b8a2efcec2ce02244db38a14b61918d01c117caf1bc378c655037851c17"
 if ! grep -Fxq "Signer #1 certificate SHA-256 digest: $EXPECTED" <<< "$CERT"; then
-  rm -f "$OUT/DevicePulse-1.4.0.apk"
+  rm -f "$OUT/DevicePulse-1.4.1.apk"
   echo "Signer mismatch: this APK would not update the DevicePulse 1.4.0-and-later installations." >&2
   exit 3
 fi
-"$TOOLS/apksigner" verify --verbose "$OUT/DevicePulse-1.4.0.apk"
-"$TOOLS/aapt" dump badging "$OUT/DevicePulse-1.4.0.apk"
-echo "APK: $OUT/DevicePulse-1.4.0.apk"
+"$TOOLS/apksigner" verify --verbose "$OUT/DevicePulse-1.4.1.apk"
+"$TOOLS/aapt" dump badging "$OUT/DevicePulse-1.4.1.apk"
+echo "APK: $OUT/DevicePulse-1.4.1.apk"
